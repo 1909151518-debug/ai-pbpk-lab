@@ -1,0 +1,941 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>AI-PBPK Lab v0.4 · 咪达唑仑肝功能不全 PBPK</title>
+<script src="./chart.umd.min.js"></script>
+<script src="./pbpk-core.js"></script>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+:root{
+  --teal:#0f766e;--teal-l:#14b8a6;--sky:#0284c7;--sky-l:#0ea5e9;
+  --bg:#f1f5f9;--card:#fff;--ink:#1e293b;--muted:#64748b;
+  --line:#e2e8f0;--ok:#15803d;--warn:#b45309;--bad:#b91c1c;
+}
+body{background:var(--bg);color:var(--ink);font:14px/1.6 -apple-system,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif}
+main{max-width:1180px;margin:0 auto;padding:0 16px 40px}
+header{background:linear-gradient(135deg,var(--teal),var(--sky));color:#fff;padding:14px 16px}
+header .hbar{max-width:1180px;margin:0 auto;display:flex;flex-wrap:wrap;align-items:baseline;gap:10px 18px}
+header h1{font-size:19px;letter-spacing:.02em}
+header .sub{font-size:12.5px;opacity:.9}
+header .right{margin-left:auto;font-size:12px;opacity:.85}
+nav{position:sticky;top:0;z-index:20;background:var(--card);border-bottom:1px solid var(--line);
+    display:flex;gap:2px;justify-content:center;padding:0 8px;overflow-x:auto}
+nav button{border:0;background:none;padding:11px 16px;font-size:13.5px;color:var(--muted);cursor:pointer;
+           border-bottom:2px solid transparent;white-space:nowrap}
+nav button.active{color:var(--teal);border-bottom-color:var(--teal);font-weight:600}
+section{display:none;padding-top:18px}
+section.active{display:block}
+.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:16px 18px;margin-bottom:16px}
+.card h2{font-size:15px;margin-bottom:4px;display:flex;align-items:center;gap:8px}
+.dot{width:8px;height:8px;border-radius:50%;background:var(--teal-l);display:inline-block}
+.sub{font-size:12.5px;color:var(--muted);margin-bottom:10px}
+.row{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:8px}
+.ctrl{font-size:13px;color:var(--muted);min-width:96px}
+.val{font-family:ui-monospace,Menlo,monospace;font-size:13px;min-width:52px;color:var(--ink)}
+select,input[type=number]{padding:7px 10px;border:1px solid var(--line);border-radius:8px;font-size:13.5px;background:#fff}
+input[type=range]{flex:1;accent-color:var(--teal)}
+.btn{background:var(--teal);color:#fff;border:0;border-radius:8px;padding:9px 18px;font-size:13.5px;cursor:pointer}
+.btn:hover{background:#0d655e}
+.btn.ghost{background:#fff;color:var(--teal);border:1px solid var(--teal)}
+.btn.small{padding:6px 12px;font-size:12.5px}
+.btn:disabled{opacity:.55;cursor:wait}
+table{width:100%;border-collapse:collapse;font-size:13px;margin-top:8px}
+th{background:#f8fafc;color:var(--muted);font-weight:600;text-align:left;padding:8px 10px;
+   border-bottom:1px solid var(--line);white-space:nowrap;font-size:12.5px}
+td{padding:8px 10px;border-bottom:1px solid #f1f5f9;vertical-align:top}
+tr:hover td{background:#fafcfd}
+.mono{font-family:ui-monospace,SFMono-Regular,Menlo,monospace}
+.ovf{overflow-x:auto;-webkit-overflow-scrolling:touch}
+.note{background:#f8fafc;border-left:3px solid var(--line);border-radius:0 8px 8px 0;
+      padding:9px 13px;font-size:12.5px;color:var(--muted);margin-top:10px;line-height:1.65}
+.note.info{border-left-color:var(--sky-l)}
+.note.danger{border-left-color:#dc2626;color:#7f1d1d;background:#fef2f2}
+.tag{display:inline-block;padding:1px 8px;border-radius:10px;font-size:11px}
+.tag.src{background:#ecfeff;color:#0e7490}
+.tag.sum{background:#f1f5f9;color:var(--muted)}
+.badge{display:inline-block;background:rgba(255,255,255,.16);border:1px solid rgba(255,255,255,.35);
+       border-radius:12px;padding:2px 10px;font-size:11.5px;margin:2px 4px 2px 0}
+.banner{background:#ecfeff;border:1px solid #a5f3fc;border-radius:8px;padding:8px 14px;
+        font-size:13px;color:#155e75;margin-bottom:12px;display:flex;gap:18px;flex-wrap:wrap}
+.banner b{font-weight:700}
+.runstatus{font-size:12.5px;color:var(--muted);margin-top:8px;line-height:1.5}
+.runstatus.ok{color:var(--teal);font-weight:600}
+.runstatus.bad{color:#dc2626;font-weight:600}
+.chartbox{position:relative;height:360px;margin-top:8px}
+.chartbox.small{height:300px}
+.chartgrid{display:grid;grid-template-columns:1fr 1fr;gap:20px;margin-top:6px}
+@media(max-width:920px){.chartgrid{grid-template-columns:1fr}.grid3{grid-template-columns:1fr!important}}
+.chartcap{font-size:12.5px;font-weight:600;color:#475569}
+.chartcap .mono{font-weight:400;color:#94a3b8;margin-left:8px}
+.legend{display:flex;gap:16px;flex-wrap:wrap;font-size:12.5px;color:var(--muted);margin-top:10px}
+.legend span{display:flex;align-items:center;gap:6px}
+.legend i{width:14px;height:3px;border-radius:2px;display:inline-block}
+.grid3{display:grid;grid-template-columns:1fr 1fr 1fr;gap:16px;align-items:start}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:16px;align-items:start}
+@media(max-width:920px){.grid2{grid-template-columns:1fr}}
+.formula{background:#f8fafc;border:1px dashed var(--line);border-radius:8px;padding:12px 14px;
+  font-family:ui-monospace,Menlo,monospace;font-size:12.5px;color:#334155;overflow-x:auto;margin:8px 0}
+.footer{max-width:1180px;margin:0 auto;padding:14px 16px 34px;font-size:12px;color:var(--muted);line-height:1.7}
+.chips{display:flex;gap:10px;flex-wrap:wrap;margin:4px 0 6px}
+.chip{border-radius:14px;padding:3px 12px;font-size:12.5px;font-weight:600}
+.chip.g{background:#f0fdf4;color:var(--ok)}
+.chip.a{background:#fffbeb;color:var(--warn)}
+.chip.r{background:#fef2f2;color:var(--bad)}
+.chip.n{background:#f1f5f9;color:var(--muted)}
+.pc-row{display:grid;grid-template-columns:110px 1fr 1fr 90px;gap:8px;align-items:center;
+  font-size:12.5px;padding:6px 0;border-bottom:1px solid #f1f5f9}
+.pc-row.head{font-weight:600;color:var(--muted);border-bottom:1px solid var(--line)}
+.pc-ok{color:var(--ok);font-weight:600}
+.pc-warn{color:#b45309;font-weight:600}
+code{background:#f1f5f9;padding:1px 6px;border-radius:4px;font-size:12px;color:#be123c}
+.spin{display:inline-block;width:12px;height:12px;border:2px solid #cbd5e1;border-top-color:var(--teal);
+      border-radius:50%;animation:sp .7s linear infinite;vertical-align:-2px;margin-right:6px}
+@keyframes sp{to{transform:rotate(360deg)}}
+</style>
+</head>
+<body>
+
+<header>
+  <div class="hbar">
+    <h1>AI-PBPK Lab <span class="sub">v0.4 · 咪达唑仑 · 肝功能不全全身 PBPK</span></h1>
+    <div class="right">科研教学 · 非临床决策 · 数据可溯源</div>
+  </div>
+</header>
+
+<nav id="nav">
+  <button data-tab="scene" class="active">① 场景与参数</button>
+  <button data-tab="sim">② 模拟结果</button>
+  <button data-tab="sens">③ 敏感性</button>
+  <button data-tab="val">④ 模型验证</button>
+  <button data-tab="method">⑤ 方法与数据</button>
+</nav>
+
+<main>
+
+<!-- ========== ① 场景与参数 ========== -->
+<section id="scene" class="active">
+  <div class="grid3">
+    <div class="card">
+      <h2><span class="dot"></span>给药设计</h2>
+      <div class="row"><label class="ctrl">给药途径</label>
+        <select id="routeSel">
+          <option value="both" selected>口服 + 静脉（对比）</option>
+          <option value="oral">仅口服</option>
+          <option value="iv">仅静脉推注</option>
+        </select>
+      </div>
+      <div class="row"><label class="ctrl">剂量 (mg)</label>
+        <input type="number" id="doseInp" min="0.5" max="15" step="0.5" value="2">
+      </div>
+      <div class="row"><label class="ctrl">模拟时长</label>
+        <select id="durSel">
+          <option value="12">12 h</option>
+          <option value="24" selected>24 h</option>
+          <option value="48">48 h</option>
+          <option value="72">72 h</option>
+        </select>
+      </div>
+      <div class="row"><label class="ctrl">人群</label>
+        <label style="font-size:13px"><input type="checkbox" id="grpHealthy" checked> 健康</label>
+        <label style="font-size:13px"><input type="checkbox" id="grpCpa" checked> CP-A</label>
+        <label style="font-size:13px"><input type="checkbox" id="grpCpb" checked> CP-B</label>
+        <label style="font-size:13px"><input type="checkbox" id="grpCpc" checked> CP-C</label>
+      </div>
+      <div class="row" style="margin-top:10px">
+        <button class="btn" id="runBtn">运行模拟</button>
+        <button class="btn ghost" id="csvBtn">导出 CSV</button>
+      </div>
+      <div class="runstatus" id="runStatus">初始基线已算好。改参数后点「运行模拟」。</div>
+    </div>
+
+    <div class="card">
+      <h2><span class="dot"></span>药物参数</h2>
+      <div class="row"><label class="ctrl">Kp 方法</label>
+        <select id="kpMethodSel">
+          <option value="rr" selected>Rodgers-Rowland 2006</option>
+          <option value="empirical">经验式 v0.1（对照）</option>
+        </select>
+      </div>
+      <div class="row"><label class="ctrl">logP</label>
+        <input type="range" id="logpRng" min="1" max="5" step="0.01" value="3.89">
+        <span class="val" id="logpVal">3.89</span></div>
+      <div class="row"><label class="ctrl">pKa（碱）</label>
+        <input type="range" id="pkaRng" min="3" max="10" step="0.1" value="6.2">
+        <span class="val" id="pkaVal">6.2</span></div>
+      <div class="row"><label class="ctrl">fup</label>
+        <input type="range" id="fupRng" min="0.01" max="0.10" step="0.002" value="0.03">
+        <span class="val" id="fupVal">0.030</span></div>
+      <div class="row"><label class="ctrl">CLint (L/h)</label>
+        <input type="range" id="clintRng" min="400" max="2400" step="25" value="1100">
+        <span class="val" id="clintVal">1100</span></div>
+      <div class="row"><label class="ctrl">ka (1/h)</label>
+        <input type="range" id="kaRng" min="0.5" max="4" step="0.1" value="1.5">
+        <span class="val" id="kaVal">1.5</span></div>
+      <div class="row"><label class="ctrl">Fg</label>
+        <input type="range" id="fgRng" min="0.30" max="0.85" step="0.01" value="0.52">
+        <span class="val" id="fgVal">0.52</span></div>
+      <div class="note danger" id="pkaWarn" style="display:none">
+        pKa ≥ 7 需 RR 2005 中强碱通路（红细胞结合数据），本版未实现，按弱碱通路外推。
+      </div>
+      <div class="note">参数来源与取值范围见 ⑤ 方法与数据 → 药物参数表。</div>
+    </div>
+
+    <div class="card">
+      <h2><span class="dot"></span>PubChem 实时校验</h2>
+      <div class="row">
+        <button class="btn small" id="pcBtn">校验 CID 4192</button>
+        <button class="btn ghost small" id="pcAdoptBtn" style="display:none">采用 XLogP3 重算 Kp</button>
+      </div>
+      <div class="runstatus" id="pcStatus">仅请求 PubChem 公开 API，不收集任何用户数据；离线不影响本地计算。</div>
+      <div id="pcResult" style="margin-top:10px"></div>
+    </div>
+  </div>
+</section>
+
+<!-- ========== ② 模拟结果 ========== -->
+<section id="sim">
+  <div class="banner" id="doseBanner"></div>
+
+  <div class="card">
+    <h2><span class="dot"></span>血浆浓度-时间曲线</h2>
+    <p class="sub">静脉与口服分图、各自独立量程；纵轴默认对数（线性轴下静脉 500→0.7 ng/mL 的 0.1 h 后全贴基线）。</p>
+    <div class="row">
+      <label style="font-size:13px"><input type="checkbox" id="logY" checked> 对数纵轴</label>
+    </div>
+    <div class="chartgrid">
+      <div id="wrapIV">
+        <div class="chartcap">静脉推注<span class="mono" id="ivRange"></span></div>
+        <div class="chartbox"><canvas id="curveChartIV"></canvas></div>
+        <div class="legend" id="curveLegendIV"></div>
+      </div>
+      <div id="wrapOral">
+        <div class="chartcap">口服<span class="mono" id="oralRange"></span></div>
+        <div class="chartbox"><canvas id="curveChartOral"></canvas></div>
+        <div class="legend" id="curveLegendOral"></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2><span class="dot"></span>PK 参数表</h2>
+    <p class="sub">AUC₀₋∞ = 梯形积分 + C(tEnd)/λz 外推；t½ 统一取 48 h 静脉模拟、24–48 h 终末段回归（所有途径共用同组 λz）；CL(/F) = Dose / AUC₀₋∞；F = AUC∞(口服) / AUC∞(静脉)。</p>
+    <div class="ovf"><table id="pkTable">
+      <thead><tr>
+        <th>人群</th><th>途径</th><th>Cmax (ng/mL)</th><th>Tmax (h)</th>
+        <th>AUC₀₋t (ng·h/mL)</th><th>AUC₀₋∞</th><th>t½ (h)</th><th>CL 或 CL/F (L/h)</th><th>F (%)</th>
+      </tr></thead><tbody></tbody>
+    </table></div>
+    <div class="note info" id="selfCheck"></div>
+    <div class="note" id="vssLine"></div>
+    <div class="note" id="massNote"></div>
+  </div>
+</section>
+
+<!-- ========== ③ 敏感性 ========== -->
+<section id="sens">
+  <div class="card">
+    <h2><span class="dot"></span>敏感性分析（健康 · 口服 · AUC）</h2>
+    <div class="row">
+      <button class="btn" id="sensBtn">计算敏感性</button>
+      <span style="font-size:12px;color:var(--muted)">10 参数各 ±20%，经 Kp 通路重算全组织分配</span>
+      <span class="chip n" id="sensBase"></span>
+    </div>
+    <div class="chartbox small" style="margin-top:12px"><canvas id="tornadoChart"></canvas></div>
+    <div class="ovf"><table id="sensTable">
+      <thead><tr><th>参数</th><th>−20% 时 AUC 变化</th><th>+20% 时 AUC 变化</th></tr></thead><tbody></tbody>
+    </table></div>
+  </div>
+</section>
+
+<!-- ========== ④ 模型验证 ========== -->
+<section id="val">
+  <div class="card">
+    <h2><span class="dot"></span>PK 参数级验证（预测 vs 文献观测）</h2>
+    <div class="chips" id="valChips"></div>
+    <p class="sub">倍数 = 预测/观测。✓ 0.80–1.25 ｜ ! 0.5–2 ｜ ✗ >2 或 <0.5。预测一律由当前参数实时计算，观测值逐条标注出处。</p>
+    <div class="ovf"><table id="valTable">
+      <thead><tr><th>人群</th><th>指标</th><th>预测</th><th>观测</th><th>倍数</th><th>判定</th><th>出处</th><th>备注</th></tr></thead><tbody></tbody>
+    </table></div>
+    <div class="note info" id="vssNote"></div>
+    <div class="row" style="margin-top:12px">
+      <label class="ctrl">目标 Vss (L/kg)</label>
+      <input type="number" id="vssTarget" step="0.1" value="1.4" style="width:90px">
+      <button class="btn small" id="calBtn">按观测 Vss 反标定 logP</button>
+      <span class="runstatus ok" id="calStatus"></span>
+    </div>
+  </div>
+</section>
+
+<!-- ========== ⑤ 方法与数据 ========== -->
+<section id="method">
+  <div class="card">
+    <h2><span class="dot"></span>模型结构（14 状态 · 血流限速 · well-stirred 肝清除）</h2>
+    <div class="formula">
+状态: [A_depot, C_liver, C_kidney, C_brain, C_heart, C_muscle, C_fat,
+       C_skin, C_gut, C_spleen, C_other, C_lung, C_ven, A_elim]
+
+组织:  V_t·dC_t/dt = Q_t·(C_art − C_t/Kp_t)          C_art = C_lung/Kp_lung
+肺:    V_lung·dC_lung/dt = Q_tot·(C_ven − C_lung/Kp_lung)
+肠:    V_gut·dC_gut/dt = Q_gut·(C_art − C_gut/Kp_gut) + ka·A_depot·Fg
+肝:    V_liv·dC_liv/dt = Q_ha·C_art + Q_gut·C_gut/Kp_gut + Q_spl·C_spl/Kp_spl
+                        − Q_liv·C_liv/Kp_liv − fup·CLint·C_liv/Kp_liv
+静脉:  V_ven·dC_ven/dt = Q_liv·C_liv/Kp_liv + Σ Q_i·C_i/Kp_i − Q_tot·C_ven
+消除:  dA_elim/dt = fup·CLint·C_liv/Kp_liv + CLr·C_art + ka·A_depot·(1−Fg)
+Kp:    RR 2006 弱碱通路：Kp = fup·[f_EW + X·f_IW/Y + (P·f_NL + (0.3P+0.7)·f_NP)/Y + Ka·[PR]·f_alb,t]
+    </div>
+    <p class="sub">静脉室 ODE 中 Σ 遍历肾/脑/心/肌/脂/皮/其他七个外周腔室，<b>不含肠与脾</b>——二者血流经门静脉进入肝室，已单列于肝室流入项，不重复计入。肝消除项等价于 CLint·C_liv,u（隐含 fu,t = fu,p/Kp）。</p>
+    <div class="note" id="odeNote"></div>
+  </div>
+
+  <div class="grid2">
+    <div class="card">
+      <h2><span class="dot"></span>RR 通路中间量（按当前参数实时计算）</h2>
+      <p class="sub">P = 10^logP；X/Y 为组织/血浆离子化校正；结合项容量由血浆游离分数反推（Ka·[PR] 合并项）。</p>
+      <div class="ovf"><table id="rrTable">
+        <thead><tr><th>量</th><th>表达式</th><th>当前值</th></tr></thead><tbody></tbody>
+      </table></div>
+    </div>
+    <div class="card">
+      <h2><span class="dot"></span>假设清单与已声明局限</h2>
+      <p class="sub" style="line-height:1.8">
+        假设：血流限速（灌注限制）；well-stirred 肝清除；B:P = 1；肺单一平衡腔室；fu,t = fu,p/Kp；
+        无转运体与 DDI；线性动力学；吸收为一级过程。<br>
+        局限：pKa ≥ 7 中强碱通路未实现；RR 组织组成表为大鼠数据作人体代理；pH_IW 均一取 7.0；
+        脑/肺 Kp 精度差；t½ 与 Vss 系统性偏高（见 ④）；两篇文献 F 冲突（27% vs 76%）并列不取均；
+        未实现多剂量、输注、食物效应与年龄/体重缩放。AI 指参数自动标定与敏感性排序（规则化计算），非黑箱预测。
+      </p>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2><span class="dot"></span>组织分配系数 Kp：RR vs 经验式</h2>
+    <div class="ovf"><table id="kpTable">
+      <thead><tr><th>组织</th><th>RR 2006 Kp</th><th>经验式 Kp</th><th>RR/经验式</th></tr></thead><tbody></tbody>
+    </table></div>
+  </div>
+
+  <div class="card">
+    <h2><span class="dot"></span>生理参数（ICRP 89 Table 2.40，70 kg 成人）</h2>
+    <p class="sub">Q = %CO × 390 L/h。标「汇总」的行为分组小计，勿与其他行重复相加；外周各行相加 = 100%。</p>
+    <div class="ovf"><table id="physTable">
+      <thead><tr><th>腔室</th><th>%CO</th><th>Q (L/h)</th><th>V (L)</th><th>Kp（当前）</th></tr></thead><tbody></tbody>
+    </table></div>
+  </div>
+
+  <div class="card">
+    <h2><span class="dot"></span>肝功能不全生理缩放（Johnson 2010 原值，分数缩放，健康 = 1.00）</h2>
+    <div class="ovf"><table id="scaleTable">
+      <thead><tr><th>参数</th><th>健康</th><th>CP-A</th><th>CP-B</th><th>CP-C</th><th>机制</th></tr></thead><tbody></tbody>
+    </table></div>
+    <div class="note">fup 缩放 = 1.00：Pentikäinen 1989 实测肝硬化患者蛋白结合不变（白蛋白下降被 AAG 升高抵消）。</div>
+  </div>
+
+  <div class="card">
+    <h2><span class="dot"></span>药物与数据来源</h2>
+    <div class="ovf"><table id="dbTable">
+      <thead><tr><th>参数</th><th>取值</th><th>单位</th><th>来源</th><th>备注</th></tr></thead><tbody></tbody>
+    </table></div>
+  </div>
+</section>
+
+</main>
+
+<footer class="footer" id="footInfo"></footer>
+
+<script>
+/* 等外部内核与图表库就绪后再初始化（jsdom/弱网下经典脚本不阻塞解析，存在竞态） */
+(function boot() {
+  if (typeof window.PBPK === 'undefined' || typeof Chart === 'undefined') { setTimeout(boot, 25); return; }
+const PB = window.PBPK;
+const DB = PB.DB, KPT = PB.KPT;
+const $ = s => document.querySelector(s);
+const $$ = s => document.querySelectorAll(s);
+
+const STATE = {
+  logP: DB.drug.logP, pKa: DB.drug.pKa, fup: DB.drug.fup,
+  CLint: DB.drug.CLint, ka: DB.drug.ka, Fg: DB.drug.Fg, CLr: DB.drug.CLr,
+  method: 'rr', Kp: null, lastResults: null, sensDone: false, thalfC: {}
+};
+function updateKp() {
+  STATE.Kp = STATE.method === 'rr'
+    ? PB.predictKpRR({ logP: STATE.logP, fup: STATE.fup, pKa: STATE.pKa, type: 'base' })
+    : PB.predictKpEmpirical(STATE.logP, STATE.fup);
+  STATE.thalfC = {};
+}
+updateKp();
+
+/* ---- 导航 ---- */
+function activateTab(name) {
+  $$("#nav button").forEach(x => x.classList.toggle("active", x.dataset.tab === name));
+  $$("main section").forEach(s => s.classList.toggle("active", s.id === name));
+  if (name === "sim") setTimeout(drawCurves, 40);
+  if (name === "sens") setTimeout(() => { if (!STATE.sensDone) drawTornado(); }, 40);
+  if (name === "val") renderValidation();
+  window.scrollTo({ top: 0, behavior: "smooth" });
+}
+$$("#nav button").forEach(b => { b.onclick = () => activateTab(b.dataset.tab); });
+
+/* ---- 场景 ---- */
+function getSceneConfigs() {
+  const dose = parseFloat($("#doseInp").value) || 2;
+  const tEnd = parseInt($("#durSel").value) || 24;
+  const routeMode = $("#routeSel").value;
+  const groups = [];
+  if ($("#grpHealthy").checked) groups.push("healthy");
+  if ($("#grpCpa").checked)     groups.push("cpa");
+  if ($("#grpCpb").checked)     groups.push("cpb");
+  if ($("#grpCpc") && $("#grpCpc").checked) groups.push("cpc");
+  const colors = {
+    healthy: { oral: "#14b8a6", iv: "#0ea5e9" },
+    cpa:     { oral: "#f59e0b", iv: "#f97316" },
+    cpb:     { oral: "#ef4444", iv: "#dc2626" },
+    cpc:     { oral: "#8b5cf6", iv: "#7c3aed" }
+  };
+  const configs = [];
+  for (const g of groups) {
+    const routes = routeMode === "both" ? ["iv", "oral"] : [routeMode];
+    for (const r of routes) {
+      configs.push({ disease: g, route: r, dose, tEnd,
+        label: DB.disease[g].label + " · " + (r === "iv" ? "静脉" : "口服"),
+        color: colors[g][r] });
+    }
+  }
+  return configs;
+}
+
+function simOf(c) {
+  return PB.simulate({
+    dose: c.dose, route: c.route, disease: c.disease,
+    Kp: STATE.Kp, fup: STATE.fup, CLint: STATE.CLint, ka: STATE.ka,
+    Fg: STATE.Fg, CLr: STATE.CLr, tEnd: c.tEnd
+  });
+}
+
+/* 统一 t½ 与 λz 口径：48 h 静脉模拟、后半窗（24–48 h）回归——与 ④ 验证页同一函数同一窗；
+   AUC₀₋∞ = 梯形积分 + C(tEnd)/λz(同一 λz)，保证 Dose/AUC∞ 与模型 CL 闭合 */
+function canonicalThalf(group) {
+  if (STATE.thalfC[group]) return STATE.thalfC[group];
+  const s = PB.simulate({ dose: 5, route: 'iv', disease: group, Kp: STATE.Kp,
+    fup: STATE.fup, CLint: STATE.CLint, ka: STATE.ka, Fg: STATE.Fg, CLr: STATE.CLr, tEnd: 48 });
+  const m = PB.pkMetrics(s.times, s.conc);
+  STATE.thalfC[group] = m;
+  return m;
+}
+
+function aucInfOf(r) {
+  const lz = canonicalThalf(r.disease).lamZ;
+  const cEnd = r.sim.conc[r.sim.conc.length - 1];
+  return (isFinite(lz) && cEnd > 0) ? r.m.auc + cEnd / lz : NaN;
+}
+
+function runAndDraw(opts) {
+  opts = opts || {};
+  const status = $("#runStatus");
+  const configs = getSceneConfigs();
+  if (!configs.length) {
+    status.textContent = "未选择任何人群，无法运行。";
+    status.className = "runstatus bad";
+    return;
+  }
+  const t0 = (typeof performance !== "undefined" && performance.now) ? performance.now() : Date.now();
+  const results = configs.map(c => {
+    const sim = simOf(c);
+    const m = PB.pkMetrics(sim.times, sim.conc);
+    return { ...c, sim, m };
+  });
+  STATE.lastResults = results;
+  STATE.sensDone = false;
+  updateBanner();
+
+  const paint = () => {
+    drawCurves(results);
+    renderPkTable(results);
+    renderSelfCheck(results);
+    $("#massNote").textContent = "质量守恒（终态组织量 + 残余 + 已消除 vs 给药量）："
+      + results.map(r => r.label + " " + (r.sim.massRecovery * 100).toFixed(2) + "%").join("；");
+  };
+
+  if (opts.switchTab === false) paint();
+  else { activateTab("sim"); setTimeout(paint, 60); }
+
+  const dt = ((typeof performance !== "undefined" && performance.now) ? performance.now() : Date.now()) - t0;
+  if (opts.init) {
+    status.textContent = "初始基线已算好：" + results.length + " 条曲线，" + Math.round(dt) + " ms。";
+    status.className = "runstatus";
+  } else {
+    const iv = results.find(r => r.route === "iv") || results[0];
+    status.textContent = "已计算 " + results.length + " 条曲线（" + Math.round(dt) + " ms）。"
+      + "首条：" + iv.label + "，Cmax " + iv.m.cmax.toFixed(1) + " ng/mL，AUC₀₋∞ " +
+      (isFinite(aucInfOf(iv)) ? aucInfOf(iv).toFixed(0) : "—") + " ng·h/mL。";
+    status.className = "runstatus ok";
+  }
+}
+
+function updateBanner() {
+  const dose = parseFloat($("#doseInp").value) || 2;
+  const tEnd = parseInt($("#durSel").value) || 24;
+  const route = { both: "口服 + 静脉推注", oral: "口服", iv: "静脉推注" }[$("#routeSel").value] || "";
+  $("#doseBanner").innerHTML =
+    "<span><b>剂量</b> " + dose + " mg（口服 / 静脉同一剂量）</span>" +
+    "<span><b>途径</b> " + route + "</span>" +
+    "<span><b>模拟窗</b> 0–" + tEnd + " h</span>" +
+    "<span><b>求解</b> RK4，dt = 0.002 h</span>";
+}
+
+/* ---- 曲线图 ---- */
+let chartIV = null, chartOral = null;
+
+function buildCurveChart(canvasSel, list, tEnd, logY) {
+  const canvas = $(canvasSel);
+  if (!list.length) return null;
+  const datasets = list.map(r => ({
+    label: r.label,
+    data: r.sim.times.map((t, i) => ({ x: t, y: r.sim.conc[i] })),
+    borderColor: r.color, backgroundColor: r.color + "18",
+    borderWidth: 2.2, pointRadius: 0, tension: 0.25, fill: false
+  }));
+  const yScale = logY
+    ? { type: "logarithmic", title: { display: true, text: "血浆浓度 (ng/mL，对数)" }, grid: { color: "#f1f5f9" } }
+    : { beginAtZero: true, title: { display: true, text: "血浆浓度 (ng/mL)" }, grid: { color: "#f1f5f9" } };
+  return new Chart(canvas, {
+    type: "line", data: { datasets },
+    options: {
+      responsive: true, maintainAspectRatio: false, parsing: false,
+      interaction: { mode: "nearest", intersect: false },
+      plugins: {
+        legend: { display: false },
+        tooltip: { callbacks: {
+          title: items => "t = " + (+items[0].parsed.x).toFixed(2) + " h",
+          label: item => item.dataset.label + ": " + item.parsed.y.toFixed(2) + " ng/mL"
+        } }
+      },
+      scales: {
+        x: { type: "linear", min: 0, max: tEnd, title: { display: true, text: "时间 (h)" }, grid: { color: "#f1f5f9" } },
+        y: yScale
+      }
+    }
+  });
+}
+
+function drawCurves(results) {
+  if (!results) results = STATE.lastResults;
+  if (!results) return;
+  const logY = $("#logY") && $("#logY").checked;
+  const tEnd = Math.max(...results.map(r => r.sim.times[r.sim.times.length - 1]));
+  const ivs = results.filter(r => r.route === "iv");
+  const orals = results.filter(r => r.route === "oral");
+  if (chartIV) { chartIV.destroy(); chartIV = null; }
+  if (chartOral) { chartOral.destroy(); chartOral = null; }
+  chartIV = buildCurveChart("#curveChartIV", ivs, tEnd, logY);
+  chartOral = buildCurveChart("#curveChartOral", orals, tEnd, logY);
+  $("#wrapIV").style.display = ivs.length ? "" : "none";
+  $("#wrapOral").style.display = orals.length ? "" : "none";
+  const peak = list => { let p = 0; for (const r of list) for (const c of r.sim.conc) if (c > p) p = c; return p; };
+  $("#ivRange").textContent = ivs.length ? "峰值 " + peak(ivs).toFixed(0) + " ng/mL" : "";
+  $("#oralRange").textContent = orals.length ? "峰值 " + peak(orals).toFixed(1) + " ng/mL" : "";
+  const lh = list => list.map(r => "<span><i style=\"background:" + r.color + "\"></i>" + r.label + "</span>").join("");
+  $("#curveLegendIV").innerHTML = lh(ivs);
+  $("#curveLegendOral").innerHTML = lh(orals);
+}
+
+/* ---- PK 表 ---- */
+function renderPkTable(results) {
+  const dose = parseFloat($("#doseInp").value) || 2;
+  const tb = $("#pkTable tbody");
+  const ivOf = {};
+  for (const r of results) if (r.route === "iv") ivOf[r.disease] = r;
+  let html = "";
+  for (const r of results) {
+    const tc = canonicalThalf(r.disease);
+    const aucInf = aucInfOf(r);
+    const clRow = isFinite(aucInf) && aucInf > 0 ? (dose * 1000 / aucInf) : NaN;
+    const isIV = r.route === "iv";
+    let fCell = "—";
+    if (!isIV && ivOf[r.disease] && isFinite(aucInfOf(ivOf[r.disease])) && isFinite(aucInf))
+      fCell = (aucInf / aucInfOf(ivOf[r.disease]) * 100).toFixed(0);
+    html += "<tr>" +
+      "<td>" + DB.disease[r.disease].label + "</td>" +
+      "<td>" + (isIV ? "静脉" : "口服") + "</td>" +
+      "<td class='mono'>" + r.m.cmax.toFixed(1) + "</td>" +
+      "<td class='mono'>" + (isIV ? "0（推注）" : r.m.tmax.toFixed(2)) + "</td>" +
+      "<td class='mono'>" + r.m.auc.toFixed(1) + "</td>" +
+      "<td class='mono'>" + (isFinite(aucInf) ? aucInf.toFixed(1) : "—") + "</td>" +
+      "<td class='mono'>" + (isFinite(tc.thalf) ? tc.thalf.toFixed(1) : "—") + "</td>" +
+      "<td class='mono'>" + (isFinite(clRow) ? clRow.toFixed(1) : "—") + "</td>" +
+      "<td class='mono'>" + fCell + "</td></tr>";
+  }
+  tb.innerHTML = html;
+  const vss = PB.vssFromKp(STATE.Kp);
+  const contrib = PB.TISSUES.map(t => ({ label: DB.phys.tissues[t].label, amt: STATE.Kp[t] * DB.phys.tissues[t].V }))
+    .concat([{ label: "肺", amt: STATE.Kp.lung * DB.phys.Vlung }, { label: "静脉血", amt: DB.phys.Vven }])
+    .sort((a, b) => b.amt - a.amt).slice(0, 3)
+    .map(c => c.label + " " + (c.amt / vss * 100).toFixed(0) + "%").join("，");
+  $("#vssLine").innerHTML = "<b>Vss = " + vss.toFixed(0) + " L（" + (vss / 70).toFixed(2) +
+    " L/kg）</b>，文献约 1.3–1.6 L/kg；主要贡献：" + contrib +
+    "。t½ 偏长的根因即在此（脂肪 Kp 由 logP 主导，可用 ④ 页标定工具联动观察）。";
+}
+
+function renderSelfCheck(results) {
+  const dose = parseFloat($("#doseInp").value) || 2;
+  const iv = results.find(r => r.route === "iv" && r.disease === "healthy");
+  if (!iv || !isFinite(aucInfOf(iv))) { $("#selfCheck").textContent = ""; return; }
+  const clAuc = dose * 1000 / aucInfOf(iv);
+  const { Q, dis } = PB.physiologies("healthy");
+  const fup = STATE.fup * dis.fup;
+  const CLint = STATE.CLint * dis.CLint;
+  const clModel = fup * CLint * Q.liver / (Q.liver + fup * CLint) + STATE.CLr;
+  const diff = (clAuc / clModel - 1) * 100;
+  $("#selfCheck").innerHTML = "<b>自检（健康 · 静脉）</b>：模型 CL = " + clModel.toFixed(1) +
+    " L/h → Dose/CL = " + (dose * 1000 / clModel).toFixed(0) +
+    " ng·h/mL；AUC₀₋∞(λz 外推) = " + aucInfOf(iv).toFixed(0) +
+    " ng·h/mL → CL = " + clAuc.toFixed(1) + " L/h（差 " + diff.toFixed(1) +
+    "%，源于静脉/动脉采样差异与数值积分误差，<5% 视为闭合）";
+}
+
+/* ---- 敏感性 ---- */
+let tornadoChart = null;
+function drawTornado() {
+  const btn = $("#sensBtn");
+  btn.disabled = true;
+  btn.innerHTML = "<span class='spin'></span>计算中…";
+  setTimeout(() => {
+    const s = PB.sensitivity({
+      logP: STATE.logP, fup: STATE.fup, pKa: STATE.pKa,
+      CLint: STATE.CLint, ka: STATE.ka, Fg: STATE.Fg, method: STATE.method
+    });
+    const labels = s.out.map(o => o.label).reverse();
+    const loData = s.out.map(o => Math.min(o.lo, o.hi)).reverse();
+    const hiData = s.out.map(o => Math.max(o.lo, o.hi)).reverse();
+    const ctx = $("#tornadoChart");
+    if (tornadoChart) tornadoChart.destroy();
+    tornadoChart = new Chart(ctx, {
+      type: "bar",
+      data: { labels, datasets: [{
+        data: labels.map((_, i) => [loData[i], hiData[i]]),
+        backgroundColor: labels.map((_, i) => loData[i] >= 0 ? "#f59e0b88" : "#0ea5e988"),
+        borderColor: "#0ea5e9", borderWidth: 1.5, borderRadius: 4
+      }] },
+      options: {
+        indexAxis: "y", responsive: true, maintainAspectRatio: false,
+        plugins: { legend: { display: false },
+          tooltip: { callbacks: { label: item => {
+            const [lo, hi] = item.raw;
+            return "AUC 变化: " + lo.toFixed(1) + "% ~ " + hi.toFixed(1) + "%";
+          } } } },
+        scales: {
+          x: { title: { display: true, text: "AUC 相对变化 (%)" }, grid: { color: "#f1f5f9" },
+               ticks: { callback: v => v + "%" } },
+          y: { grid: { display: false } }
+        }
+      }
+    });
+    $("#sensBase").textContent = "基准 AUC₀₋t = " + s.baseAUC.toFixed(1) + " ng·h/mL（健康 · 口服 · 24 h）";
+    const tb = $("#sensTable tbody");
+    tb.innerHTML = s.out.map(o =>
+      "<tr><td>" + o.label + "</td><td class='mono'>" + Math.min(o.lo, o.hi).toFixed(1) + "%</td>" +
+      "<td class='mono'>+" + Math.max(o.lo, o.hi).toFixed(1) + "%</td></tr>").join("");
+    STATE.sensDone = true;
+    btn.disabled = false;
+    btn.textContent = "重新计算";
+  }, 30);
+}
+
+/* ---- 验证页 ---- */
+function fmtMetric(r) {
+  if (!isFinite(r.pred)) return "NA";
+  switch (r.metric) {
+    case "CL": return r.pred.toFixed(1) + " L/h";
+    case "F": return r.pred.toFixed(0) + " %";
+    case "t½": return r.pred.toFixed(1) + " h";
+    case "Fg": return r.pred.toFixed(2);
+    default: return r.pred.toFixed(2);
+  }
+}
+function fmtObs(r) {
+  switch (r.metric) {
+    case "CL": return r.value + " L/h";
+    case "F": return r.value + " %";
+    case "t½": return r.value + " h";
+    case "Fg": return r.value.toFixed(2);
+    default: return r.value;
+  }
+}
+function renderValidation() {
+  const v = PB.validate({
+    logP: STATE.logP, fup: STATE.fup, pKa: STATE.pKa,
+    CLint: STATE.CLint, ka: STATE.ka, Fg: STATE.Fg, CLr: STATE.CLr, method: STATE.method
+  });
+  const tb = $("#valTable tbody");
+  let g = 0, a = 0, rr = 0;
+  const folds = [];
+  let html = "";
+  for (const r of v.table) {
+    const f = r.fold;
+    let sym = "—", color = "#334155", chip = "n";
+    if (isFinite(f)) {
+      folds.push(f);
+      if (f >= 0.8 && f <= 1.25)      { sym = "✓"; color = "#15803d"; chip = "g"; g++; }
+      else if (f < 2 && f > 0.5)      { sym = "!"; color = "#b45309"; chip = "a"; a++; }
+      else                            { sym = "✗"; color = "#b91c1c"; chip = "r"; rr++; }
+    }
+    html += "<tr>" +
+      "<td>" + DB.disease[r.group].label + "</td>" +
+      "<td>" + r.metric + "</td>" +
+      "<td class='mono' style='color:" + color + "'>" + fmtMetric(r) + "</td>" +
+      "<td class='mono'>" + fmtObs(r) + "</td>" +
+      "<td class='mono' style='color:" + color + ";font-weight:600'>" + (isFinite(f) ? f.toFixed(2) + "×" : "NA") + "</td>" +
+      "<td><span class='chip " + chip + "'>" + sym + "</span></td>" +
+      "<td><span class='tag src'>" + r.source + "</span></td>" +
+      "<td style='font-size:11.5px;color:var(--muted)'>" + r.note + "</td></tr>";
+  }
+  tb.innerHTML = html;
+  const n = folds.length;
+  const afe = n ? Math.pow(10, folds.reduce((s, f) => s + Math.log10(f), 0) / n) : NaN;
+  const mfe = n ? Math.pow(10, folds.reduce((s, f) => s + Math.abs(Math.log10(f)), 0) / n) : NaN;
+  $("#valChips").innerHTML =
+    "<span class='chip g'>✓ " + g + "</span><span class='chip a'>! " + a + "</span>" +
+    "<span class='chip r'>✗ " + rr + "</span>" +
+    "<span class='chip n'>AFE " + (isFinite(afe) ? afe.toFixed(2) + "×" : "—") + "</span>" +
+    "<span class='chip n'>MFE " + (isFinite(mfe) ? mfe.toFixed(2) + "×" : "—") + "</span>";
+  $("#vssNote").innerHTML = "<b>Vss 预测 = " + v.vss.toFixed(0) + " L（" + v.vssPerKg.toFixed(2) +
+    " L/kg）</b>，文献约 1.3–1.6 L/kg。t½ 预测偏长与 Vss 偏高同源（logP 3.89 → 脂肪 Kp ≈23）；" +
+    "t½ 由 48 h 静脉模拟、24–48 h 回归给出（与 ② PK 表同口径），观测值来自更短观测窗的文献，口径差异已计入倍数解读。";
+}
+
+$("#calBtn").onclick = () => {
+  const target = parseFloat($("#vssTarget").value) || DB.vssTarget;
+  const cal = PB.calibrateLogP({ fup: STATE.fup, pKa: STATE.pKa }, target);
+  if (!cal.converged) { $("#calStatus").textContent = "目标超出可达范围（logP∈[1,5]）"; return; }
+  $("#logpRng").value = cal.logP;
+  STATE.logP = cal.logP;
+  $("#logpVal").textContent = cal.logP.toFixed(2);
+  updateKp(); renderKpTable(); renderRrTable(); renderPhysTable();
+  renderValidation();
+  runAndDraw({ switchTab: false });
+  $("#calStatus").textContent = "已标定 logP = " + cal.logP.toFixed(2) +
+    "，Vss = " + (cal.vss / 70).toFixed(2) + " L/kg";
+};
+
+/* ---- 方法与数据页 ---- */
+function renderKpTable() {
+  const kpRR = PB.predictKpRR({ logP: STATE.logP, fup: STATE.fup, pKa: STATE.pKa, type: 'base' });
+  const kpE = PB.predictKpEmpirical(STATE.logP, STATE.fup);
+  const tb = $("#kpTable tbody");
+  let html = "";
+  for (const t of KPT) {
+    const label = DB.phys.tissues[t] ? DB.phys.tissues[t].label : (t === 'lung' ? '肺' : t);
+    html += "<tr><td>" + label + "</td><td class='mono'>" + kpRR[t].toFixed(2) +
+      "</td><td class='mono'>" + kpE[t].toFixed(2) + "</td><td class='mono'>" +
+      (kpRR[t] / kpE[t]).toFixed(2) + "×</td></tr>";
+  }
+  tb.innerHTML = html;
+}
+
+function renderRrTable() {
+  const pKa = STATE.pKa, logP = STATE.logP, fup = STATE.fup;
+  const P = Math.pow(10, logP);
+  const Pfat = Math.pow(10, 1.115 * logP - 1.35);
+  const X = 1 + Math.pow(10, pKa - DB.pH.IW);
+  const Y = 1 + Math.pow(10, pKa - DB.pH.plasma);
+  const bracket = 1 / fup - 1 - P * DB.plasma.fNL - (0.3 * P + 0.7) * DB.plasma.fNP;
+  const rows = [
+    ["P（油水分配）", "10^logP", P.toFixed(1)],
+    ["P_fat（脂肪）", "10^(1.115·logP − 1.35)", Pfat.toFixed(1)],
+    ["X（组织离子化）", "1 + 10^(pKa − pH_IW)", X.toFixed(3)],
+    ["Y（血浆离子化）", "1 + 10^(pKa − pH_p)", Y.toFixed(3)],
+    ["Ka·[PR]（结合容量）", "1/fup − 1 − P·fNL_p − (0.3P+0.7)·fNP_p", bracket.toFixed(1)]
+  ];
+  $("#rrTable tbody").innerHTML = rows.map(r =>
+    "<tr><td>" + r[0] + "</td><td class='mono' style='font-size:11.5px'>" + r[1] +
+    "</td><td class='mono'>" + r[2] + "</td></tr>").join("");
+}
+
+function renderPhysTable() {
+  const { Q } = PB.physiologies('healthy');
+  const pct = DB.phys.flowPct;
+  const rows = [];
+  for (const t of PB.TISSUES) {
+    if (t === 'liver') continue;
+    const T = DB.phys.tissues[t];
+    rows.push([T.label, pct[t], Q[t], T.V, STATE.Kp[t], ""]);
+  }
+  rows.push(["肺", "100（转运腔）", Q.total || DB.phys.Qcc, DB.phys.Vlung, STATE.Kp.lung, ""]);
+  rows.push(["肝动脉", pct.liverHA, Q.liverHA, "—", "—", ""]);
+  rows.push(["门静脉（肠 + 脾）", (pct.gut + pct.spleen), Q.gut + Q.spleen, "—", "—", "sum"]);
+  rows.push(["肝总血流", "23.5", Q.liver, DB.phys.tissues.liver.V, STATE.Kp.liver, "sum"]);
+  let html = "";
+  for (const r of rows) {
+    const isSum = r[5] === "sum";
+    html += "<tr" + (isSum ? " style='background:#f8fafc;font-weight:600'" : "") + "><td>" + r[0] + "</td>" +
+      "<td class='mono'>" + r[1] + (isSum ? " <span class='tag sum'>汇总</span>" : "") + "</td>" +
+      "<td class='mono'>" + (typeof r[2] === 'number' ? r[2].toFixed(1) : r[2]) + "</td>" +
+      "<td class='mono'>" + (typeof r[3] === 'number' ? r[3].toFixed(2) : r[3]) + "</td>" +
+      "<td class='mono'>" + (typeof r[4] === 'number' ? r[4].toFixed(2) : r[4]) + "</td></tr>";
+  }
+  $("#physTable tbody").innerHTML = html;
+}
+
+function renderScaleTable() {
+  const rows = [
+    ["Qpv 门静脉血流", "Qpv", "门体分流，内脏血流下降"],
+    ["Qha 肝动脉血流", "Qha", "肝动脉代偿性扩张"],
+    ["CLint CYP3A4", "CLint", "肝固有清除下降"],
+    ["Wliv 肝重量", "Vliv", "肝实质减少"],
+    ["Qcc 心输出量", "Qcc", "高动力循环"],
+    ["gutAb 肠 CYP3A4", "gutAb", "肠壁首过减弱"],
+    ["fup 游离分数", "fup", "实测不变（AAG 抵消）"]
+  ];
+  const tb = $("#scaleTable tbody");
+  tb.innerHTML = rows.map(([name, key, desc]) => {
+    const h = DB.disease.healthy[key], a = DB.disease.cpa[key],
+          b = DB.disease.cpb[key], c = DB.disease.cpc[key];
+    return "<tr><td>" + name + "</td><td class='mono'>" + h.toFixed(2) + "</td><td class='mono'>" +
+      a.toFixed(2) + "</td><td class='mono'>" + b.toFixed(2) + "</td><td class='mono'>" +
+      c.toFixed(2) + "</td><td style='font-size:12px;color:var(--muted)'>" + desc + "</td></tr>";
+  }).join("");
+}
+
+function renderDbTable() {
+  const d = DB.drug;
+  const rows = [
+    ["药物", d.cn + "（" + d.name + "）", "—", "PubChem CID " + d.cid + " / DrugBank " + d.drugbank, "CYP3A4 底物，" + d.protein],
+    ["分子量 MW", d.MW, "g/mol", "PubChem", "可实时校验（① 页）"],
+    ["logP", d.logP, "—", "DrugBank", "XLogP3 计算值 2.5；标定值 ≈3.18，见 ④"],
+    ["pKa", d.pKa, "—", "文献共识", "咪唑环碱基"],
+    ["fup", d.fup, "—", "DrugBank/文献", "结合 94–97%；肝硬化不变（范围 " + d.fupRange.join("–") + "）"],
+    ["CLint", d.CLint, "L/h", "标定参数", "由健康 CL 5.63 mL/min/kg 反推（范围 " + d.CLintRange.join("–") + "）"],
+    ["Fg", d.Fg, "—", "标定参数", "标定至健康口服 F = 38%（范围 " + d.FgRange.join("–") + "）"],
+    ["ka", d.ka, "1/h", "文献", "Tmax 0.5–1 h（范围 " + d.kaRange.join("–") + "）"],
+    ["CLr", d.CLr, "L/h", "文献", "肾原型排泄 <5%，结构保留"],
+    ["组织血流", "脑12/肾19/心4/肌17/脂5/皮5/肠14/脾3/其他14.5/肝动脉6.5", "%CO", "ICRP 89 T2.40", "Q = % × 390 L/h"],
+    ["器官体积", "肝1.8/肾0.31/脑1.45/心0.33/肌29/脂14.5/皮3.3/肠1.0/脾0.15/其他7.0", "L", "ICRP 89", "静脉血 4 L，肺 1 L"],
+    ["疾病缩放", "Qpv/Qha/CLint/Vliv/Qcc/gutAb", "—", "Johnson 2010", "CP-A/B/C 全套，见缩放表"],
+    ["组织组成", "fEW/fIW/fNL/fNP/alb/lipo", "—", "RR 2005/2006（大鼠）", "BioGears 转引交叉核对；肝/肾 fNP 已按原表修正"],
+    ["血浆脂质", "fNL 0.0023 / fNP 0.0013", "—", "RR 2006（大鼠）", "作人体代理"],
+    ["验证观测", "CL/F/t½/Vss", "—", "Pentikäinen 1989（PMID 2723115）；Chalasani 2001（PMID 11731998）", "见 ④ 验证表逐条出处"]
+  ];
+  $("#dbTable tbody").innerHTML = rows.map(r =>
+    "<tr><td>" + r[0] + "</td><td class='mono' style='font-size:12px'>" + r[1] + "</td><td>" + r[2] +
+    "</td><td><span class='tag src'>" + r[3] + "</span></td>" +
+    "<td style='font-size:12px;color:var(--muted)'>" + r[4] + "</td></tr>").join("");
+}
+
+/* ---- PubChem ---- */
+async function verifyPubChem() {
+  const st = $("#pcStatus"), res = $("#pcResult");
+  st.innerHTML = "<span class='spin'></span>请求中…"; res.innerHTML = "";
+  try {
+    const url = "https://pubchem.ncbi.nlm.nih.gov/rest/pug/compound/cid/" + DB.drug.cid +
+      "/property/MolecularWeight,XLogP,CanonicalSMILES/JSON";
+    const resp = await fetch(url);
+    if (!resp.ok) throw new Error("HTTP " + resp.status);
+    const data = await resp.json();
+    const p = data.PropertyTable.Properties[0];
+    const mwOk = Math.abs(parseFloat(p.MolecularWeight) - DB.drug.MW) < 0.1;
+    const xlogp = parseFloat(p.XLogP);
+    st.textContent = "校验完成。";
+    res.innerHTML =
+      "<div class='pc-row head'><div>字段</div><div>内嵌值</div><div>PubChem 实时</div><div>判定</div></div>" +
+      "<div class='pc-row'><div>MW</div><div class='mono'>" + DB.drug.MW + "</div>" +
+      "<div class='mono'>" + p.MolecularWeight + "</div>" +
+      "<div class='" + (mwOk ? "pc-ok" : "pc-warn") + "'>" + (mwOk ? "一致" : "不一致") + "</div></div>" +
+      "<div class='pc-row'><div>logP</div><div class='mono'>" + DB.drug.logP + "（DrugBank）</div>" +
+      "<div class='mono'>" + xlogp + "（XLogP3）</div>" +
+      "<div class='pc-warn'>差异 " + Math.abs(xlogp - DB.drug.logP).toFixed(2) + "</div></div>";
+    $("#pcAdoptBtn").style.display = "inline-block";
+    $("#pcAdoptBtn").onclick = () => {
+      $("#logpRng").value = xlogp;
+      STATE.logP = xlogp;
+      $("#logpVal").textContent = xlogp.toFixed(2);
+      updateKp(); renderKpTable(); renderRrTable(); renderPhysTable();
+      STATE.sensDone = false;
+      st.textContent = "已采用 XLogP3 = " + xlogp + "，Kp 与曲线已重算。";
+    };
+  } catch (e) {
+    st.textContent = "校验失败：" + e.message + "。已沿用本地内嵌值，不影响本地计算。";
+    st.className = "runstatus bad";
+  }
+}
+$("#pcBtn").onclick = verifyPubChem;
+
+/* ---- 初始化 ---- */
+renderKpTable(); renderRrTable(); renderPhysTable(); renderScaleTable(); renderDbTable();
+bindSliders();
+runAndDraw({ switchTab: false, init: true });
+renderValidation();
+$("#odeNote").textContent = "数值求解：四阶龙格-库塔，步长 0.002 h；默认模拟窗 24 h；"
+  + "质量守恒容差以 ② 页逐条回收率呈现（实测 >97%）。t½ 统一口径：48 h 静脉模拟、24–48 h 终末段对数回归（R² 见 ④）。";
+$("#footInfo").innerHTML =
+  "AI-PBPK Lab v0.4 · 内核 pbpk-core.js v" + PB.version + " · 2026-12-09 · 上海工程技术大学 药学教学演示<br>" +
+  "引用格式：AI-PBPK Lab v0.4（2026），https://ai-pbpk-web.app.workbuddy.host/?sharecode=OAXBO2XEXQ（访问日期填当天）。<br>" +
+  "本工具仅用于教学与方法学演示，不构成用药建议；仅请求 PubChem 公开 API，不收集用户数据。";
+
+let tId = null;
+function scheduleRerun() {
+  clearTimeout(tId);
+  tId = setTimeout(() => {
+    const onSim = $("#sim").classList.contains("active");
+    const onVal = $("#val").classList.contains("active");
+    if (onSim) runAndDraw({ switchTab: false });
+    if (onVal) renderValidation();
+    if (!onSim && !onVal) {
+      const st = $("#runStatus");
+      st.textContent = "参数已变更，结果尚未重算。点击「运行模拟」。";
+      st.className = "runstatus";
+    }
+  }, 250);
+}
+function bindSliders() {
+  const map = [
+    ["logpRng", "logpVal", "logP", 2],
+    ["pkaRng",  "pkaVal",  "pKa",  1],
+    ["fupRng",  "fupVal",  "fup",  3],
+    ["clintRng", "clintVal", "CLint", 0],
+    ["kaRng",   "kaVal",   "ka",   1],
+    ["fgRng",   "fgVal",   "Fg",   2]
+  ];
+  for (const [rid, vid, key, dec] of map) {
+    const rng = $("#" + rid), val = $("#" + vid);
+    rng.oninput = () => {
+      STATE[key] = parseFloat(rng.value);
+      val.textContent = STATE[key].toFixed(dec);
+      if (["logP", "pKa", "fup"].includes(key)) { updateKp(); renderKpTable(); renderRrTable(); renderPhysTable(); }
+      if (key === "pKa") $("#pkaWarn").style.display = STATE.pKa >= 7 ? "block" : "none";
+      STATE.sensDone = false;
+    };
+  }
+}
+$("#kpMethodSel").onchange = () => {
+  STATE.method = $("#kpMethodSel").value;
+  updateKp(); renderKpTable(); renderRrTable(); renderPhysTable();
+  STATE.sensDone = false;
+};
+$("#runBtn").onclick = runAndDraw;
+$("#sensBtn").onclick = drawTornado;
+$("#logY").onchange = () => drawCurves();
+$("#csvBtn").onclick = () => {
+  const st = $("#runStatus");
+  if (!STATE.lastResults) { st.textContent = "还没有结果可导出。"; st.className = "runstatus bad"; return; }
+  st.textContent = "已导出 " + STATE.lastResults.length + " 条曲线。"; st.className = "runstatus ok";
+  const rows = [["label", "time_h", "conc_ng_mL"]];
+  for (const r of STATE.lastResults) {
+    for (let i = 0; i < r.sim.times.length; i += 20) {
+      rows.push([r.label, r.sim.times[i].toFixed(3), r.sim.conc[i].toFixed(3)]);
+    }
+  }
+  const blob = new Blob([rows.map(r => r.join(",")).join("\n")], { type: "text/csv;charset=utf-8" });
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = "aipbpk_midazolam_v04.csv";
+  a.click();
+};
+["#routeSel", "#doseInp", "#durSel", "#grpHealthy", "#grpCpa", "#grpCpb", "#grpCpc"]
+  .forEach(s => { $(s).onchange = scheduleRerun; });
+["#logpRng", "#pkaRng", "#fupRng", "#clintRng", "#kaRng", "#fgRng"]
+  .forEach(s => { $(s).addEventListener("input", scheduleRerun); });
+})();
+</script>
+</body>
+</html>
