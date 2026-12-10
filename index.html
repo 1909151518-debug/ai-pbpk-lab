@@ -155,14 +155,21 @@
       X = 1 + Math.pow(10, pKa - pH_IW);
       Y = 1 + Math.pow(10, pKa - pH_p);
     }
-    const bracket = 1 / fup - 1 - P * DB.plasma.fNL - (0.3 * P + 0.7) * DB.plasma.fNP;
+    /* RR 2006 (J Pharm Sci 95:1238) 弱碱支：
+       Kpu = f_EW + X·f_IW/Y + (P·f_NL + (0.3P+0.7)·f_NP)/Y
+             + (Fn+Fa)·[1/fup − 1 − (P·f_NL,p + (0.3P+0.7)·f_NP,p)/Y]·R_Atp
+       末项为血浆白蛋白结合药物向组织白蛋白的再分配，只作用于未带正电的分数 (Fn+Fa)；
+       弱碱 Fn+Fa = 1/Y。酸性磷脂支 Fc·[Ka_AP·[AP]_T/X_IW − 1]·X_p 未实现（见适用域）。 */
+    const plasmaLipid = (P * DB.plasma.fNL + (0.3 * P + 0.7) * DB.plasma.fNP) / Y;
+    const fnfa = (type === 'base') ? 1 / Y : 1;
+    const bracket = 1 / fup - 1 - plasmaLipid;
     const out = {};
     for (const t of KPT) {
       const c = DB.rrTissue[t];
       const Pt = (t === 'fat') ? P_fat : P;
       const water = c.fEW + X * c.fIW / Y;
       const lipid = (Pt * c.fNL + (0.3 * Pt + 0.7) * c.fNP) / Y;
-      const prot = bracket * (type === 'neutral' ? c.lipo : c.alb);
+      const prot = fnfa * bracket * (type === 'neutral' ? c.lipo : c.alb);
       out[t] = fup * (water + lipid + prot);
     }
     return out;
@@ -509,7 +516,8 @@ tr:hover td{background:#fafcfd}
 .grid2{display:grid;grid-template-columns:1fr 1fr;gap:16px;align-items:start}
 @media(max-width:920px){.grid2{grid-template-columns:1fr}}
 .formula{background:#f8fafc;border:1px dashed var(--line);border-radius:8px;padding:12px 14px;
-  font-family:ui-monospace,Menlo,monospace;font-size:12.5px;color:#334155;overflow-x:auto;margin:8px 0}
+  font-family:ui-monospace,Menlo,monospace;font-size:12.5px;color:#334155;
+  white-space:pre;overflow-x:auto;margin:8px 0;line-height:1.65}
 .footer{max-width:1180px;margin:0 auto;padding:14px 16px 34px;font-size:12px;color:var(--muted);line-height:1.7}
 .chips{display:flex;gap:10px;flex-wrap:wrap;margin:4px 0 6px}
 .chip{border-radius:14px;padding:3px 12px;font-size:12.5px;font-weight:600}
@@ -533,7 +541,7 @@ code{background:#f1f5f9;padding:1px 6px;border-radius:4px;font-size:12px;color:#
 <header>
   <div class="hbar">
     <h1>AI-PBPK Lab <span class="sub">v0.4 · 咪达唑仑 · 肝功能不全全身 PBPK</span></h1>
-    <div class="right">科研教学 · 非临床决策 · 数据可溯源</div>
+    <div class="right">全身 PBPK · 血流限速 · 参数逐项溯源</div>
   </div>
 </header>
 
@@ -610,7 +618,7 @@ code{background:#f1f5f9;padding:1px 6px;border-radius:4px;font-size:12px;color:#
         <input type="range" id="fgRng" min="0.30" max="0.85" step="0.01" value="0.52">
         <span class="val" id="fgVal">0.52</span></div>
       <div class="note" id="pkaWarn">
-        适用域 pKa &lt; 7（RR 2006 弱碱/酸/中性通路），咪达唑仑为 6.2。中强碱（如利多卡因 pKa 7.9）在生理 pH 下显著质子化、与细胞膜酸性磷脂静电结合，需 RR 2005 通路及由红细胞结合数据反推的 Ka_AP，本工具不覆盖。
+        适用域 pKa &lt; 7。本实现取 RR 2006 弱碱支的组织组成项与白蛋白项，<b>省略酸性磷脂支</b>（该支乘阳离子分数 Fc，需由血细胞分配数据反推 Ka_AP）。咪达唑仑 pKa 6.2 时 Fc ≈ 0.06，省略项可忽略；pKa 7.0 时 Fc ≈ 0.28、pKa 8.0 时 ≈ 0.80，该支成为主项，故滑块上限设为 6.9。
       </div>
       <div class="note">参数来源与取值范围见 ⑤ 方法与数据 → 药物参数表。</div>
     </div>
@@ -716,16 +724,20 @@ code{background:#f1f5f9;padding:1px 6px;border-radius:4px;font-size:12px;color:#
                         − Q_liv·C_liv/Kp_liv − fup·CLint·C_liv/Kp_liv
 静脉:  V_ven·dC_ven/dt = Q_liv·C_liv/Kp_liv + Σ Q_i·C_i/Kp_i − Q_tot·C_ven
 消除:  dA_elim/dt = fup·CLint·C_liv/Kp_liv + CLr·C_art + ka·A_depot·(1−Fg)
-Kp:    RR 2006 弱碱通路：Kp = fup·[f_EW + X·f_IW/Y + (P·f_NL + (0.3P+0.7)·f_NP)/Y + Ka·[PR]·f_alb,t]
+Kp:    Rodgers-Rowland 2006 弱碱支，Kp = fup·Kpu
+       Kpu = f_EW + X·f_IW/Y + (P·f_NL + (0.3P+0.7)·f_NP)/Y
+             + (Fn+Fa)·[1/fup − 1 − (P·f_NL,p + (0.3P+0.7)·f_NP,p)/Y]·R_Atp
+       X = 1+10^(pKa−pH_IW)，Y = 1+10^(pKa−pH_p)，Fn+Fa = 1/Y（弱碱未带正电分数）
+       酸性磷脂支 Fc·[Ka_AP·[AP]_T/X_IW − 1]·X_p 未实现，见下方适用域
     </div>
-    <p class="sub">静脉室 ODE 中 Σ 遍历肾/脑/心/肌/脂/皮/其他七个外周腔室，<b>不含肠与脾</b>——二者血流经门静脉进入肝室，已单列于肝室流入项，不重复计入。肝消除项等价于 CLint·C_liv,u（隐含 fu,t = fu,p/Kp）。</p>
+    <p class="sub">静脉室 ODE 中 Σ 遍历肾/脑/心/肌/脂/皮/其他七个外周腔室，<b>不含肠与脾</b>——二者血流经门静脉进入肝室，已单列于肝室流入项，不重复计入。肝消除项等价于 fup·CLint·C_liv/Kp_liv（即 CLint·C_liv,u，隐含 fu,t = fu,p/Kp）。消除项中的 ka·A_depot·(1−Fg) 为肠壁首过的质量损失，仅为守恒记账，不代表真实消除途径。</p>
     <div class="note" id="odeNote"></div>
   </div>
 
   <div class="grid2">
     <div class="card">
       <h2><span class="dot"></span>RR 通路中间量（按当前参数实时计算）</h2>
-      <p class="sub">P = 10^logP；X/Y 为组织/血浆离子化校正；结合项容量由血浆游离分数反推（Ka·[PR] 合并项）。</p>
+      <p class="sub">P = 10^logP；X、Y 为组织与血浆侧的离子化因子；白蛋白项括号量由血浆游离分数反推总结合容量，再按各组织 R_Atp 缩放。</p>
       <div class="ovf"><table id="rrTable">
         <thead><tr><th>量</th><th>表达式</th><th>当前值</th></tr></thead><tbody></tbody>
       </table></div>
@@ -735,9 +747,9 @@ Kp:    RR 2006 弱碱通路：Kp = fup·[f_EW + X·f_IW/Y + (P·f_NL + (0.3P+0.7
       <p class="sub" style="line-height:1.8">
         假设：血流限速（灌注限制）；well-stirred 肝清除；B:P = 1；肺单一平衡腔室；fu,t = fu,p/Kp；
         无转运体与 DDI；线性动力学；吸收为一级过程。<br>
-        适用域：pKa &lt; 7（RR 2006）。pKa ≥ 7 的中强碱在生理 pH 下质子化程度高、与细胞膜酸性磷脂静电结合，需 RR 2005 通路及由红细胞结合数据反推的 Ka_AP；本版未实现，故 pKa 滑块上限设为 6.9，不输出中强碱结果。其他局限：RR 组织组成表为大鼠数据作人体代理；pH_IW 均一取 7.0；
+        适用域：pKa &lt; 7（RR 2006 弱碱支）。已实现组织组成项（细胞外水、细胞内水、中性脂、磷脂）与白蛋白再分布项；未实现酸性磷脂结合支 Fc·[Ka_AP·[AP]_T/X_IW − 1]·X_p，该支随阳离子分数 Fc 增长（pKa 6.2 → 0.06，7.0 → 0.28，8.0 → 0.80），故 pKa 上限设为 6.9，不输出中强碱结果。其他局限：RR 组织组成表为大鼠数据作人体代理；pH_IW 均一取 7.0；
         脑/肺 Kp 精度差；t½ 与 Vss 系统性偏高（见 ④）；两篇文献 F 冲突（27% vs 76%）并列不取均；
-        未实现多剂量、输注、食物效应与年龄/体重缩放。AI 指参数自动标定与敏感性排序（规则化计算），非黑箱预测。
+        未实现多剂量、输注、食物效应与年龄/体重缩放。名称中的 AI 指参数自动标定（按观测 Vss 对 logP 二分搜索）与单参数扰动敏感性排序，均为确定性数值算法，不含机器学习或数据驱动组件。
       </p>
     </div>
   </div>
@@ -965,9 +977,19 @@ function drawCurves(results) {
   chartOral = buildCurveChart("#curveChartOral", orals, tEnd, logY);
   $("#wrapIV").style.display = ivs.length ? "" : "none";
   $("#wrapOral").style.display = orals.length ? "" : "none";
-  const peak = list => { let p = 0; for (const r of list) for (const c of r.sim.conc) if (c > p) p = c; return p; };
-  $("#ivRange").textContent = ivs.length ? "峰值 " + peak(ivs).toFixed(0) + " ng/mL" : "";
-  $("#oralRange").textContent = orals.length ? "峰值 " + peak(orals).toFixed(1) + " ng/mL" : "";
+  // 图注给出所选人群的峰值区间，避免与 ② 参数表逐组 Cmax 对不上
+  const peaksOf = list => list.map(r => Math.max.apply(null, r.sim.conc));
+  const fmtRange = (arr, d) => {
+    const lo = Math.min.apply(null, arr), hi = Math.max.apply(null, arr);
+    return lo.toFixed(d) === hi.toFixed(d) ? hi.toFixed(d) : lo.toFixed(d) + "–" + hi.toFixed(d);
+  };
+  if (ivs.length) {
+    const pv = peaksOf(ivs);
+    $("#ivRange").textContent = "C₀ " + fmtRange(pv, 0) + " ng/mL";
+  } else { $("#ivRange").textContent = ""; }
+  if (orals.length) {
+    $("#oralRange").textContent = "峰值 " + fmtRange(peaksOf(orals), 1) + " ng/mL";
+  } else { $("#oralRange").textContent = ""; }
   const lh = list => list.map(r => "<span><i style=\"background:" + r.color + "\"></i>" + r.label + "</span>").join("");
   $("#curveLegendIV").innerHTML = lh(ivs);
   $("#curveLegendOral").innerHTML = lh(orals);
@@ -1172,13 +1194,16 @@ function renderRrTable() {
   const Pfat = Math.pow(10, 1.115 * logP - 1.35);
   const X = 1 + Math.pow(10, pKa - DB.pH.IW);
   const Y = 1 + Math.pow(10, pKa - DB.pH.plasma);
-  const bracket = 1 / fup - 1 - P * DB.plasma.fNL - (0.3 * P + 0.7) * DB.plasma.fNP;
+  const plasmaLipid = (P * DB.plasma.fNL + (0.3 * P + 0.7) * DB.plasma.fNP) / Y;
+  const bracket = 1 / fup - 1 - plasmaLipid;
   const rows = [
-    ["P（油水分配）", "10^logP", P.toFixed(1)],
-    ["P_fat（脂肪）", "10^(1.115·logP − 1.35)", Pfat.toFixed(1)],
-    ["X（组织离子化）", "1 + 10^(pKa − pH_IW)", X.toFixed(3)],
-    ["Y（血浆离子化）", "1 + 10^(pKa − pH_p)", Y.toFixed(3)],
-    ["Ka·[PR]（结合容量）", "1/fup − 1 − P·fNL_p − (0.3P+0.7)·fNP_p", bracket.toFixed(1)]
+    ["P（辛醇–水分配系数）", "10^logP", P.toFixed(1)],
+    ["P_fat（脂肪，植物油–水换算）", "10^(1.115·logP − 1.35)", Pfat.toFixed(1)],
+    ["X（组织侧离子化因子）", "1 + 10^(pKa − pH_IW)", X.toFixed(3)],
+    ["Y（血浆侧离子化因子）", "1 + 10^(pKa − pH_p)", Y.toFixed(3)],
+    ["Fc（血浆阳离子分数）", "(Y − 1)/Y", (1 - 1 / Y).toFixed(3)],
+    ["Fn+Fa（未带正电分数）", "1/Y", (1 / Y).toFixed(3)],
+    ["白蛋白项括号量", "1/fup − 1 − (P·fNL_p + (0.3P+0.7)·fNP_p)/Y", bracket.toFixed(1)]
   ];
   $("#rrTable tbody").innerHTML = rows.map(r =>
     "<tr><td>" + r[0] + "</td><td class='mono' style='font-size:11.5px'>" + r[1] +
@@ -1299,10 +1324,10 @@ bindSliders();
 runAndDraw({ switchTab: false, init: true });
 renderValidation();
 $("#odeNote").textContent = "数值求解：四阶龙格-库塔，步长 0.002 h；默认模拟窗 24 h；"
-  + "质量守恒容差以 ② 页逐条回收率呈现（实测 >97%）。t½ 统一口径：48 h 静脉模拟、24–48 h 终末段对数回归（R² 见 ④）。";
+  + "质量平衡以 ② 页逐条回收率校核（含 Fg 首过损失记账，闭合误差 <0.01%）。t½ 统一口径：48 h 静脉模拟、24–48 h 终末段对数回归（R² 见 ④）。";
 $("#footInfo").innerHTML =
   "AI-PBPK Lab v0.4 · 内核 pbpk-core.js v" + PB.version + " · 2026-12-09 · 上海工程技术大学 药学教学演示<br>" +
-  "引用格式：AI-PBPK Lab v0.4（2026），https://ai-pbpk-web.app.workbuddy.host/?sharecode=OAXBO2XEXQ（访问日期填当天）。<br>" +
+  "引用格式：AI-PBPK Lab v0.4（2026）. 咪达唑仑肝功能不全全身 PBPK 教学演示工具. https://1909151518-debug.github.io/ai-pbpk-lab/（访问日期：____）。<br>" +
   "本工具仅用于教学与方法学演示，不构成用药建议；仅请求 PubChem 公开 API，不收集用户数据。";
 
 let tId = null;
