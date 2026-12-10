@@ -595,7 +595,7 @@ code{background:#f1f5f9;padding:1px 6px;border-radius:4px;font-size:12px;color:#
         <input type="range" id="logpRng" min="1" max="5" step="0.01" value="3.89">
         <span class="val" id="logpVal">3.89</span></div>
       <div class="row"><label class="ctrl">pKa（碱）</label>
-        <input type="range" id="pkaRng" min="3" max="10" step="0.1" value="6.2">
+        <input type="range" id="pkaRng" min="3" max="6.9" step="0.1" value="6.2">
         <span class="val" id="pkaVal">6.2</span></div>
       <div class="row"><label class="ctrl">fup</label>
         <input type="range" id="fupRng" min="0.01" max="0.10" step="0.002" value="0.03">
@@ -609,8 +609,8 @@ code{background:#f1f5f9;padding:1px 6px;border-radius:4px;font-size:12px;color:#
       <div class="row"><label class="ctrl">Fg</label>
         <input type="range" id="fgRng" min="0.30" max="0.85" step="0.01" value="0.52">
         <span class="val" id="fgVal">0.52</span></div>
-      <div class="note danger" id="pkaWarn" style="display:none">
-        pKa ≥ 7 需 RR 2005 中强碱通路（红细胞结合数据），本版未实现，按弱碱通路外推。
+      <div class="note" id="pkaWarn">
+        适用域 pKa &lt; 7（RR 2006 弱碱/酸/中性通路），咪达唑仑为 6.2。中强碱（如利多卡因 pKa 7.9）在生理 pH 下显著质子化、与细胞膜酸性磷脂静电结合，需 RR 2005 通路及由红细胞结合数据反推的 Ka_AP，本工具不覆盖。
       </div>
       <div class="note">参数来源与取值范围见 ⑤ 方法与数据 → 药物参数表。</div>
     </div>
@@ -735,7 +735,7 @@ Kp:    RR 2006 弱碱通路：Kp = fup·[f_EW + X·f_IW/Y + (P·f_NL + (0.3P+0.7
       <p class="sub" style="line-height:1.8">
         假设：血流限速（灌注限制）；well-stirred 肝清除；B:P = 1；肺单一平衡腔室；fu,t = fu,p/Kp；
         无转运体与 DDI；线性动力学；吸收为一级过程。<br>
-        局限：pKa ≥ 7 中强碱通路未实现；RR 组织组成表为大鼠数据作人体代理；pH_IW 均一取 7.0；
+        适用域：pKa &lt; 7（RR 2006）。pKa ≥ 7 的中强碱在生理 pH 下质子化程度高、与细胞膜酸性磷脂静电结合，需 RR 2005 通路及由红细胞结合数据反推的 Ka_AP；本版未实现，故 pKa 滑块上限设为 6.9，不输出中强碱结果。其他局限：RR 组织组成表为大鼠数据作人体代理；pH_IW 均一取 7.0；
         脑/肺 Kp 精度差；t½ 与 Vss 系统性偏高（见 ④）；两篇文献 F 冲突（27% vs 76%）并列不取均；
         未实现多剂量、输注、食物效应与年龄/体重缩放。AI 指参数自动标定与敏感性排序（规则化计算），非黑箱预测。
       </p>
@@ -1335,7 +1335,6 @@ function bindSliders() {
       STATE[key] = parseFloat(rng.value);
       val.textContent = STATE[key].toFixed(dec);
       if (["logP", "pKa", "fup"].includes(key)) { updateKp(); renderKpTable(); renderRrTable(); renderPhysTable(); }
-      if (key === "pKa") $("#pkaWarn").style.display = STATE.pKa >= 7 ? "block" : "none";
       STATE.sensDone = false;
     };
   }
